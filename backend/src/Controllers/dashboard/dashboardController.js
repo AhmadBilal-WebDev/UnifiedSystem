@@ -3,6 +3,7 @@ import Order from "../../Models/Order.js";
 import Branch from "../../Models/Branch.js";
 import Product from "../../Models/Product.js";
 import Customer from "../../Models/Customer.js";
+import { buildBranchFilter } from "../../Utils/branchFilter.js";
 
 /**
  * GET /api/admin/dashboard/stats
@@ -10,23 +11,22 @@ import Customer from "../../Models/Customer.js";
  */
 export const getDashboardStats = async (req, res) => {
   try {
-    const { restaurantId, branchId: tokenBranchId, role } = req.user;
-    const queryBranchId = req.query.branchId || tokenBranchId;
-
-    // Build match filter
-    const matchFilter = {};
-    if (queryBranchId) {
-      matchFilter.branchId = new mongoose.Types.ObjectId(queryBranchId);
-    } else if (restaurantId) {
-      matchFilter.restaurantId = new mongoose.Types.ObjectId(restaurantId);
-    }
+    const queryBranchId = req.query.branchId;
+    const restaurantId = req.user?.restaurantId;
+    const matchFilter = await buildBranchFilter(req.user, queryBranchId);
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const yesterday = new Date(today);
     yesterday.setDate(today.getDate() - 1);
     const weekAgo  = new Date(Date.now() - 7  * 86400000);
-    const monthAgo = new Date(Date.now() - 30 * 86400000);
+
+    let customerFilter = {};
+    if (queryBranchId) {
+      customerFilter = { parentBranchId: new mongoose.Types.ObjectId(String(queryBranchId)) };
+    } else if (restaurantId) {
+      customerFilter = { restaurantId: new mongoose.Types.ObjectId(String(restaurantId)) };
+    }
 
     // Today orders
     const [
@@ -56,7 +56,7 @@ export const getDashboardStats = async (req, res) => {
       ]),
       Order.countDocuments({ ...matchFilter, status: "pending" }),
       Order.countDocuments({ ...matchFilter, status: { $in: ["pending","confirmed","preparing","ready"] } }),
-      Customer.countDocuments(queryBranchId ? { parentBranchId: new mongoose.Types.ObjectId(queryBranchId) } : (restaurantId ? { restaurantId: new mongoose.Types.ObjectId(restaurantId) } : {})),
+      Customer.countDocuments(customerFilter),
     ]);
 
     const todayRevenue    = todayStats[0]?.revenue    || 0;
@@ -105,16 +105,8 @@ export const getDashboardStats = async (req, res) => {
  */
 export const getRevenueChart = async (req, res) => {
   try {
-    const { restaurantId, branchId: tokenBranchId } = req.user;
-    const queryBranchId = req.query.branchId || tokenBranchId;
     const days = parseInt(req.query.days) || 30;
-
-    const matchFilter = {};
-    if (queryBranchId) {
-      matchFilter.branchId = new mongoose.Types.ObjectId(queryBranchId);
-    } else if (restaurantId) {
-      matchFilter.restaurantId = new mongoose.Types.ObjectId(restaurantId);
-    }
+    const matchFilter = await buildBranchFilter(req.user, req.query.branchId);
 
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days + 1);
@@ -175,16 +167,11 @@ export const getRevenueChart = async (req, res) => {
  */
 export const getTopSelling = async (req, res) => {
   try {
-    const { restaurantId, branchId: tokenBranchId } = req.user;
-    const queryBranchId = req.query.branchId || tokenBranchId;
     const limit = parseInt(req.query.limit) || 5;
-
-    const matchFilter = { status: { $ne: "cancelled" } };
-    if (queryBranchId) {
-      matchFilter.branchId = new mongoose.Types.ObjectId(queryBranchId);
-    } else if (restaurantId) {
-      matchFilter.restaurantId = new mongoose.Types.ObjectId(restaurantId);
-    }
+    const matchFilter = {
+      ...(await buildBranchFilter(req.user, req.query.branchId)),
+      status: { $ne: "cancelled" },
+    };
 
     const monthAgo = new Date(Date.now() - 30 * 86400000);
     matchFilter.createdAt = { $gte: monthAgo };
@@ -215,13 +202,8 @@ export const getTopSelling = async (req, res) => {
  */
 export const getLatestOrders = async (req, res) => {
   try {
-    const { restaurantId, branchId: tokenBranchId } = req.user;
-    const queryBranchId = req.query.branchId || tokenBranchId;
     const limit = parseInt(req.query.limit) || 10;
-
-    const filter = {};
-    if (queryBranchId) filter.branchId = new mongoose.Types.ObjectId(queryBranchId);
-    else if (restaurantId) filter.restaurantId = new mongoose.Types.ObjectId(restaurantId);
+    const filter = await buildBranchFilter(req.user, req.query.branchId);
 
     const orders = await Order.find(filter)
       .sort({ createdAt: -1 })
@@ -239,12 +221,10 @@ export const getLatestOrders = async (req, res) => {
  */
 export const getOrderSources = async (req, res) => {
   try {
-    const { restaurantId, branchId: tokenBranchId } = req.user;
-    const queryBranchId = req.query.branchId || tokenBranchId;
-
-    const matchFilter = { status: { $ne: "cancelled" } };
-    if (queryBranchId) matchFilter.branchId = new mongoose.Types.ObjectId(queryBranchId);
-    else if (restaurantId) matchFilter.restaurantId = new mongoose.Types.ObjectId(restaurantId);
+    const matchFilter = {
+      ...(await buildBranchFilter(req.user, req.query.branchId)),
+      status: { $ne: "cancelled" },
+    };
 
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
     matchFilter.createdAt = { $gte: thirtyDaysAgo };

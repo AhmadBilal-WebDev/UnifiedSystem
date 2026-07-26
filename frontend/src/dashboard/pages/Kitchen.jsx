@@ -89,14 +89,25 @@ export default function Kitchen() {
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', gap:5, marginBottom:12 }}>
                           {(o.items||[]).map((item,i)=>(
-                            <div key={i} style={{ display:'flex', justifyContent:'space-between', fontSize:12, padding:'5px 8px', background:'rgba(255,255,255,.06)', borderRadius:6 }}>
-                              <span style={{ fontWeight:600 }}>{item.qty}× {item.name}</span>
+                            <div key={i} style={{ padding:'5px 8px', background:'rgba(255,255,255,.06)', borderRadius:6 }}>
+                              <div style={{ display:'flex', justifyContent:'space-between', fontSize:12 }}>
+                                <span style={{ fontWeight:600 }}>{item.qty}× {item.name}</span>
+                              </div>
+                              {item.instructions && (
+                                <div style={{ fontSize:10, color:'var(--yellow)', marginTop:3 }}>
+                                  {item.instructions}
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
-                        {o.note && (
+                        {(o.note || (o.items||[]).some((it) => it.instructions)) && (
                           <div style={{ fontSize:11, color:'var(--yellow)', padding:'5px 8px', background:'var(--yellow-soft)', borderRadius:6, marginBottom:10, border:'1px solid rgba(234,179,8,.2)' }}>
-                            {o.note}
+                            {o.note ||
+                              (o.items || [])
+                                .filter((it) => it.instructions)
+                                .map((it) => `${it.name}: ${it.instructions}`)
+                                .join(' · ')}
                           </div>
                         )}
                         <button

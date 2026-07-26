@@ -4,8 +4,7 @@ import { Autoplay } from "swiper/modules";
 import { Search, Zap } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
-import { section_bg_img } from "../../Contants/Config";
-import { exploreTheMenu } from "../../Contants/Config";
+import { section_bg_img, exploreTheMenu, saveBranchDeliveryInfo } from "../../Contants/Config";
 import { getApiBase } from "../../lib/apiBase.js";
 const API_URL = getApiBase();
 
@@ -56,6 +55,9 @@ const ExploreTheMenu = () => {
       });
 
       if (response.data && response.data.success && response.data.menu) {
+        if (response.data.restaurantInfo) {
+          saveBranchDeliveryInfo(response.data.restaurantInfo);
+        }
         const menuData = response.data.menu.map((c) => ({
           id: c.id || c._id,
           name: c.name,

@@ -4,7 +4,7 @@ import React, {
   useCallback, useEffect, useRef,
 } from "react";
 import api, { setToken, clearToken, getToken } from "../services/api.js";
-import { ROLES, PERMISSIONS, CONFIRM_STATUS, PAGE_PERMISSION_HINTS, getDefaultNavForRole } from "../data/mockData.js"; // keep enums/labels
+import { ROLES, PERMISSIONS, PAGE_PERMISSION_HINTS, getDefaultNavForRole } from "../data/mockData.js"; // keep enums/labels
 
 const AppContext = createContext(null);
 
@@ -136,15 +136,18 @@ export function AppProvider({ children }) {
   };
 
   // ── Apply login ───────────────────────────────────────────────────────────
+  // Client admins start on All Branches so they see every branch by default
   const applyLogin = (userData) => {
     const branchIds = (userData.branchIds || []).map((b) => refId(b)).filter(Boolean);
     const branchId = refId(userData.branchId) || branchIds[0] || null;
+    const role = mapRole(userData.role);
 
     const frontendUser = {
       id:           userData.id || userData._id,
       name:         userData.name,
       email:        userData.email,
-      role:         mapRole(userData.role),
+      phone:        userData.phone || "",
+      role,
       accountType:  userData.accountType,
       restaurantId: refId(userData.restaurantId),
       branchId,
@@ -155,7 +158,12 @@ export function AppProvider({ children }) {
     };
     setCurrentUser(frontendUser);
     setActiveClientId(frontendUser.restaurantId || null);
-    if (branchId) setActiveBranchId(branchId);
+    // Owners / superadmin → All Branches; staff → their branch
+    if (role === ROLES.SUPER_ADMIN || role === ROLES.CLIENT_ADMIN || role === "superadmin" || role === "client_admin") {
+      setActiveBranchId(null);
+    } else if (branchId) {
+      setActiveBranchId(branchId);
+    }
     setActiveNav(getDefaultNavForRole(frontendUser.role));
   };
 
@@ -268,14 +276,20 @@ export function AppProvider({ children }) {
   }, [addToast]);
 
   // ── Orders ────────────────────────────────────────────────────────────────
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     if (!currentUser) return;
     try {
-      const params = activeBranchId ? { branchId: activeBranchId, limit: 100 } : { limit: 100 };
+      const params = activeBranchId
+        ? { branchId: activeBranchId, limit: 200 }
+        : { limit: 500 }; // All Branches → more rows across every branch
       const res = await api.orders.getAll(params);
-      setOrderList((res.data || []).map(o => ({ ...o, id: o._id || o.id })));
-    } catch (e) { console.warn("fetchOrders:", e.message); }
-  };
+      setOrderList(
+        (res.data || []).map((o) => ({ ...o, id: o._id || o.id })),
+      );
+    } catch (e) {
+      console.warn("fetchOrders:", e.message);
+    }
+  }, [currentUser, activeBranchId]);
 
   const updateOrderStatus = useCallback(async (id, status) => {
     try {
@@ -287,25 +301,58 @@ export function AppProvider({ children }) {
   const acceptOrder = useCallback(async (id) => {
     try {
       const res = await api.orders.accept(id);
-      setOrderList(prev => prev.map(o => (o.id === id || o._id === id) ? { ...res.data, id: res.data._id } : o));
+      const updated = { ...res.data, id: res.data._id || res.data.id || id };
+      setOrderList((prev) => {
+        const exists = prev.some((o) => o.id === id || o._id === id);
+        if (exists) {
+          return prev.map((o) =>
+            o.id === id || o._id === id ? updated : o,
+          );
+        }
+        return [updated, ...prev];
+      });
       addToast(`Order accepted ✓`, "success");
-    } catch (e) { addToast(e.message, "error"); }
+    } catch (e) {
+      addToast(e.message, "error");
+    }
   }, [addToast]);
 
   const rejectOrder = useCallback(async (id, reason = "") => {
     try {
       const res = await api.orders.reject(id, reason);
-      setOrderList(prev => prev.map(o => (o.id === id || o._id === id) ? { ...res.data, id: res.data._id } : o));
+      const updated = { ...res.data, id: res.data._id || res.data.id || id };
+      setOrderList((prev) => {
+        const exists = prev.some((o) => o.id === id || o._id === id);
+        if (exists) {
+          return prev.map((o) =>
+            o.id === id || o._id === id ? updated : o,
+          );
+        }
+        return [updated, ...prev];
+      });
       addToast("Order rejected", "warning");
-    } catch (e) { addToast(e.message, "error"); }
+    } catch (e) {
+      addToast(e.message, "error");
+    }
   }, [addToast]);
 
   const incrementCallAttempt = useCallback(async (id) => {
     try {
       const res = await api.orders.logCallAttempt(id);
-      setOrderList(prev => prev.map(o => (o.id === id || o._id === id) ? { ...res.data, id: res.data._id } : o));
+      const updated = { ...res.data, id: res.data._id || res.data.id || id };
+      setOrderList((prev) => {
+        const exists = prev.some((o) => o.id === id || o._id === id);
+        if (exists) {
+          return prev.map((o) =>
+            o.id === id || o._id === id ? updated : o,
+          );
+        }
+        return [updated, ...prev];
+      });
       addToast("Call attempt logged", "info");
-    } catch (e) { addToast(e.message, "error"); }
+    } catch (e) {
+      addToast(e.message, "error");
+    }
   }, [addToast]);
 
   const addOrder = useCallback(async (data) => {
@@ -406,26 +453,57 @@ export function AppProvider({ children }) {
     if (!currentUser) return;
     try {
       const res = await api.staff.getAll();
-      setUserList((res.data || []).map(u => ({ ...u, id: u._id || u.id })));
-    } catch (e) { console.warn("fetchStaff:", e.message); }
+      setUserList(
+        (res.data || []).map((u) => ({
+          ...u,
+          id: u._id || u.id,
+          avatar:
+            u.avatar ||
+            String(u.name || "ST")
+              .split(" ")
+              .map((n) => n[0])
+              .join("")
+              .toUpperCase()
+              .slice(0, 2),
+          color: u.color || "#6366f1",
+        })),
+      );
+    } catch (e) {
+      console.warn("fetchStaff:", e.message);
+    }
   };
 
   const extractStaffCredentials = (res) => ({
-    tempPassword: res?.tempPassword || res?.credentials?.password || res?.data?.tempPassword || '',
+    tempPassword: res?.tempPassword || res?.credentials?.password || res?.data?.tempPassword || "",
     emailSent: Boolean(res?.emailSent),
     loginUrl: res?.loginUrl || res?.credentials?.loginUrl || `${window.location.origin}/admin`,
-    message: res?.message || '',
+    message: res?.message || "",
   });
 
   const addStaff = useCallback(async (data) => {
     try {
       const res = await api.staff.create(data);
-      const u = { ...res.data, id: res.data._id || res.data.id };
-      setUserList(prev => [...prev, u]);
+      const u = {
+        ...res.data,
+        id: res.data._id || res.data.id,
+        avatar:
+          res.data.avatar ||
+          String(data.name || "ST")
+            .split(" ")
+            .map((n) => n[0])
+            .join("")
+            .toUpperCase()
+            .slice(0, 2),
+        color: res.data.color || "#6366f1",
+      };
+      setUserList((prev) => [u, ...prev.filter((x) => x.id !== u.id)]);
       const creds = extractStaffCredentials(res);
       addToast(res.message || `${data.name} invited!`, creds.emailSent ? "success" : "info");
       return { user: u, ...creds };
-    } catch (e) { addToast(e.message, "error"); throw e; }
+    } catch (e) {
+      addToast(e.message, "error");
+      throw e;
+    }
   }, [addToast]);
 
   const resetStaffPassword = useCallback(async (id, password) => {
@@ -434,31 +512,76 @@ export function AppProvider({ children }) {
       const creds = extractStaffCredentials(res);
       addToast(res.message || "Password reset.", creds.emailSent ? "success" : "info");
       return creds;
-    } catch (e) { addToast(e.message, "error"); throw e; }
+    } catch (e) {
+      addToast(e.message, "error");
+      throw e;
+    }
   }, [addToast]);
 
   const updateStaff = useCallback(async (id, updates) => {
     try {
       const res = await api.staff.update(id, updates);
-      setUserList(prev => prev.map(u => (u.id === id || u._id === id) ? { ...res.data, id: res.data._id } : u));
+      const updated = {
+        ...res.data,
+        id: res.data._id || id,
+        avatar:
+          res.data.avatar ||
+          String(res.data.name || "ST")
+            .split(" ")
+            .map((n) => n[0])
+            .join("")
+            .toUpperCase()
+            .slice(0, 2),
+        color: res.data.color || "#6366f1",
+      };
+      setUserList((prev) =>
+        prev.map((u) => (u.id === id || u._id === id ? { ...u, ...updated } : u)),
+      );
+      setCurrentUser((prev) => {
+        if (!prev || (String(prev.id) !== String(id) && String(prev._id) !== String(id))) return prev;
+        return {
+          ...prev,
+          name: updated.name ?? prev.name,
+          email: updated.email ?? prev.email,
+          phone: updated.phone ?? prev.phone,
+          avatar: updated.avatar || prev.avatar,
+          color: updated.color || prev.color,
+        };
+      });
       addToast("Staff updated!", "success");
-    } catch (e) { addToast(e.message, "error"); }
+      return updated;
+    } catch (e) {
+      addToast(e.message, "error");
+      throw e;
+    }
   }, [addToast]);
 
   const updateStaffPermissions = useCallback(async (id, permissions) => {
     try {
       const res = await api.staff.updatePermissions(id, permissions);
-      setUserList(prev => prev.map(u => (u.id === id || u._id === id) ? { ...res.data, id: res.data._id } : u));
+      setUserList((prev) =>
+        prev.map((u) =>
+          u.id === id || u._id === id
+            ? { ...u, ...res.data, id: res.data._id || id, permissions: res.data.permissions }
+            : u,
+        ),
+      );
       addToast("Permissions updated!", "success");
-    } catch (e) { addToast(e.message, "error"); }
+    } catch (e) {
+      addToast(e.message, "error");
+      throw e;
+    }
   }, [addToast]);
 
   const removeStaff = useCallback(async (id) => {
     try {
       await api.staff.delete(id);
-      setUserList(prev => prev.filter(u => u.id !== id && u._id !== id));
+      setUserList((prev) => prev.filter((u) => u.id !== id && u._id !== id));
       addToast("Staff removed", "info");
-    } catch (e) { addToast(e.message, "error"); }
+    } catch (e) {
+      addToast(e.message, "error");
+      throw e;
+    }
   }, [addToast]);
 
   // ── Inventory ─────────────────────────────────────────────────────────────
@@ -542,26 +665,51 @@ export function AppProvider({ children }) {
     if (currentUser.role === ROLES.SUPER_ADMIN || currentUser.role === "superadmin") return branchList;
     if (currentUser.role === ROLES.CLIENT_ADMIN || currentUser.role === "client_admin")
       return branchList.filter(b => refId(b.restaurantId) === refId(currentUser.restaurantId));
-    return branchList.filter(b =>
-      (currentUser.branchIds || []).includes(b.id) ||
-      (currentUser.branchIds || []).includes(b._id)
+    const allowed = new Set(
+      (currentUser.branchIds || []).map((b) => refId(b)).filter(Boolean),
     );
+    return branchList.filter((b) => allowed.has(refId(b.id || b._id)));
   }, [currentUser, branchList]);
 
   const getFilteredOrders = useCallback((extraBranchId) => {
-    const bid = extraBranchId || activeBranchId;
-    return orderList.filter(o => {
-      if (bid) return (o.branchId === bid || o.branchId?._id === bid || o.branchId?.toString() === bid);
-      return true;
+    // undefined → use header activeBranchId
+    // null / '' / 'all' → all branches (no client filter)
+    const bid =
+      extraBranchId === undefined
+        ? activeBranchId
+        : extraBranchId && extraBranchId !== "all"
+          ? extraBranchId
+          : null;
+
+    if (!bid) return orderList;
+
+    return orderList.filter((o) => {
+      const ob =
+        typeof o.branchId === "object"
+          ? String(o.branchId?._id || o.branchId?.id || "")
+          : String(o.branchId || "");
+      return ob === String(bid);
     });
   }, [orderList, activeBranchId]);
 
-  const getPendingConfirmOrders = useCallback(() =>
-    getFilteredOrders().filter(o =>
-      [CONFIRM_STATUS.PENDING_CALL, CONFIRM_STATUS.CALL_DONE, CONFIRM_STATUS.NO_ANSWER].includes(o.confirmStatus) &&
-      o.status !== "cancelled"
-    ).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
-    [getFilteredOrders]);
+  const getPendingConfirmOrders = useCallback(() => {
+    return getFilteredOrders()
+      .filter((o) => {
+        if (o.status === "cancelled" || o.status === "delivered") return false;
+        if (
+          ["pending_call", "call_done", "no_answer"].includes(o.confirmStatus)
+        ) {
+          return true;
+        }
+        return (
+          o.status === "pending" &&
+          o.paymentMethod === "cod" &&
+          ["website", "app", "foodpanda", "careem"].includes(o.source) &&
+          (o.confirmStatus == null || o.confirmStatus === "")
+        );
+      })
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }, [getFilteredOrders]);
 
   // ── POS ──────────────────────────────────────────────────────────────────
   const [posTransactions, setPosTransactions] = useState([]);
@@ -574,25 +722,53 @@ export function AppProvider({ children }) {
     } catch (e) { console.warn("fetchPOSTransactions:", e.message); }
   }, [currentUser]);
 
-  // POS sync — creates a real order via the same endpoint as syncPOSOrder below
+  // POS sync — real POST /api/admin/pos/sync
   const syncPOSOrder = useCallback(async (branchId, txn) => {
-    return addOrder({
-      branchId,
-      customerName:  txn.customerName || "Walk-in Customer",
-      customerPhone: txn.customerPhone || "",
-      items:         txn.items,
-      subtotal:      txn.subtotal,
-      tax:           txn.tax,
-      discount:      0,
-      deliveryFee:   0,
-      total:         txn.total,
-      source:        "pos",
-      type:          "dine-in",
-      paymentMethod: txn.paymentMethod || "pos_cash",
-      tableNo:       txn.tableNo || null,
-      posSync:       true,
-    });
-  }, [addOrder]);
+    try {
+      const res = await api.pos.sync({
+        branchId,
+        customerName:  txn.customerName || "Walk-in Customer",
+        customerPhone: txn.customerPhone || "",
+        items:         txn.items,
+        subtotal:      txn.subtotal,
+        tax:           txn.tax || 0,
+        discount:      txn.discount || 0,
+        total:         txn.total,
+        paymentMethod: txn.paymentMethod || "pos_cash",
+        tableNo:       txn.tableNo || null,
+      });
+      const newOrder = { ...res.data, id: res.data._id || res.data.id };
+      setOrderList((prev) => [newOrder, ...prev]);
+      setPosTransactions((prev) => [newOrder, ...prev]);
+      setBranchList((prev) =>
+        prev.map((b) =>
+          b.id === branchId || b._id === branchId
+            ? { ...b, posLastSync: new Date().toISOString(), posEnabled: true }
+            : b,
+        ),
+      );
+      addToast("POS order synced!", "success");
+      return newOrder;
+    } catch (e) {
+      addToast(e.message || "POS sync failed", "error");
+      throw e;
+    }
+  }, [addToast]);
+
+  const updatePOSSettings = useCallback(async (branchId, settings) => {
+    try {
+      const res = await api.pos.updateSettings(branchId, settings);
+      const updated = { ...res.data, id: res.data._id || res.data.id || branchId };
+      setBranchList((prev) =>
+        prev.map((b) => (b.id === branchId || b._id === branchId ? { ...b, ...updated } : b)),
+      );
+      addToast(res.message || "POS settings saved", "success");
+      return updated;
+    } catch (e) {
+      addToast(e.message || "Failed to update POS settings", "error");
+      throw e;
+    }
+  }, [addToast]);
 
   // ── Context value ──────────────────────────────────────────────────────────
   const value = {
@@ -622,7 +798,7 @@ export function AppProvider({ children }) {
 
     // Orders
     updateOrderStatus, acceptOrder, rejectOrder, incrementCallAttempt, addOrder,
-    syncPOSOrder,
+    syncPOSOrder, updatePOSSettings,
     getPendingConfirmOrders, getFilteredOrders,
 
     // Products
@@ -646,7 +822,18 @@ export function AppProvider({ children }) {
     // Clients stub (for super admin pages — fetch separately if needed)
     clients: [],
     posTransList: posTransactions,
-    getPOSTransactions: (branchId) => branchId ? posTransactions.filter(t => (t.branchId === branchId || t.branchId?._id === branchId || t.branchId?.toString() === branchId)) : posTransactions,
+    getPOSTransactions: (branchId) => {
+      if (!branchId) return posTransactions;
+      const id = String(branchId);
+      return posTransactions.filter((t) => {
+        const raw = t.branchId;
+        const tid =
+          typeof raw === "object" && raw
+            ? String(raw._id || raw.id || "")
+            : String(raw || "");
+        return tid === id;
+      });
+    },
     fetchPOSTransactions,
     getRoleActions: (role) => {
       const p = PERMISSIONS[role];

@@ -886,7 +886,7 @@ export default function Products() {
                   "vegan",
                   "spicy",
                   "value",
-                  "Out Scope",
+                  // "Out Scope",
                   "Limit",
                   "Unlimit",
                 ].map((t) => (

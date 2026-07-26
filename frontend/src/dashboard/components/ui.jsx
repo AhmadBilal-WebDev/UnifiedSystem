@@ -12,7 +12,14 @@ export const orderSubtitle = (order) => {
     ? new Date(order.createdAt).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' })
     : '';
   const count = order?.items?.length || 0;
-  return [time, `${count} item${count === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+  const hasInstr =
+    Boolean(order?.note) ||
+    (order?.items || []).some((i) => i?.instructions);
+  return [
+    time,
+    `${count} item${count === 1 ? '' : 's'}`,
+    hasInstr ? 'has notes' : null,
+  ].filter(Boolean).join(' · ');
 };
 
 export const STATUS_STYLE = {
@@ -91,14 +98,20 @@ export function LiveDot({ color = 'var(--green)', size = 8 }) {
 export function Modal({ title, onClose, children, maxWidth = 520 }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content fade-in" style={{ maxWidth }} onClick={e=>e.stopPropagation()}>
-        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:20 }}>
-          <div style={{ fontFamily:"'Plus Jakarta Sans',sans-serif", fontWeight:800, fontSize:16 }}>{title}</div>
-          <button onClick={onClose} style={{ width:30, height:30, borderRadius:'var(--r)', background:'var(--elevated)', border:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', color:'var(--text-m)' }}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <div
+        className="modal-content fade-in"
+        style={{ ["--modal-max-w"]: typeof maxWidth === "number" ? `${maxWidth}px` : maxWidth }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div className="modal-title">{title}</div>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
           </button>
         </div>
-        {children}
+        <div className="modal-body">{children}</div>
       </div>
     </div>
   );

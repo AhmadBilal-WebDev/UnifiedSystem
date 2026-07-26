@@ -219,22 +219,41 @@ export const resetStaffPassword = async (req, res) => {
  */
 export const updateStaff = async (req, res) => {
   try {
-    const { password, status, role, ...updates } = req.body;
+    const { password, status, role, permissions, ...updates } = req.body;
 
     const allowedStatus = ["active", "blocked", "inactive"];
     const patch = { ...updates };
     if (status && allowedStatus.includes(status)) patch.status = status;
     if (role && STAFF_ROLES.includes(role)) patch.role = role;
 
+    if (Array.isArray(permissions)) patch.permissions = permissions;
+    else if (role && STAFF_ROLES.includes(role) && !permissions) {
+      // Role changed without explicit permissions → apply role defaults
+      const existing = await StaffUser.findById(req.params.id).select("role");
+      if (existing && existing.role !== role) {
+        patch.permissions = ROLE_DEFAULT_PERMISSIONS[role] || [];
+      }
+    }
+
     if (patch.branchIds?.length) {
       patch.parentBranchId = patch.branchIds[0];
     }
 
-    const staff = await StaffUser.findByIdAndUpdate(req.params.id, patch, { new: true, runValidators: true });
+    // Never allow password via this endpoint
+    delete patch.password;
+
+    const staff = await StaffUser.findByIdAndUpdate(req.params.id, patch, {
+      returnDocument: "after",
+      runValidators: true,
+    })
+      .populate("restaurantId", "name")
+      .populate("branchIds", "name city");
+
     if (!staff) return res.status(404).json({ success: false, message: "Staff not found." });
     return res.status(200).json({ success: true, data: staff, message: "Staff updated." });
   } catch (err) {
-    return res.status(500).json({ success: false, message: "Server error." });
+    console.error("updateStaff:", err);
+    return res.status(500).json({ success: false, message: "Server error.", error: err.message });
   }
 };
 

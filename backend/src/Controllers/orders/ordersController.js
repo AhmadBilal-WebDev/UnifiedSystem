@@ -1,15 +1,7 @@
 import mongoose from "mongoose";
 import Order from "../../Models/Order.js";
 import Notification from "../../Models/Notification.js";
-
-// ─── Helper ───────────────────────────────────────────────────────────────────
-const buildBranchFilter = (user, queryBranchId) => {
-  const filter = {};
-  const bid = queryBranchId || user.branchId;
-  if (bid) filter.branchId = new mongoose.Types.ObjectId(bid);
-  else if (user.restaurantId) filter.restaurantId = new mongoose.Types.ObjectId(user.restaurantId);
-  return filter;
-};
+import { buildBranchFilter } from "../../Utils/branchFilter.js";
 
 /**
  * GET /api/admin/orders
@@ -18,7 +10,7 @@ const buildBranchFilter = (user, queryBranchId) => {
 export const getOrders = async (req, res) => {
   try {
     const { status, source, type, page = 1, limit = 50, search, from, to, branchId } = req.query;
-    const filter = buildBranchFilter(req.user, branchId);
+    const filter = await buildBranchFilter(req.user, branchId);
 
     if (status)  filter.status  = status;
     if (source)  filter.source  = source;
@@ -158,17 +150,32 @@ export const logCallAttempt = async (req, res) => {
 
 /**
  * GET /api/admin/orders/counter/pending
- * COD orders needing call confirmation
+ * COD orders needing call confirmation (including older website orders
+ * that were saved without confirmStatus).
  */
 export const getCounterPending = async (req, res) => {
   try {
-    const filter = buildBranchFilter(req.user, req.query.branchId);
-    filter.confirmStatus = { $in: ["pending_call","call_done","no_answer"] };
-    filter.status = { $ne: "cancelled" };
+    const base = await buildBranchFilter(req.user, req.query.branchId);
+    const filter = {
+      ...base,
+      status: { $nin: ["cancelled", "delivered"] },
+      $or: [
+        { confirmStatus: { $in: ["pending_call", "call_done", "no_answer"] } },
+        {
+          confirmStatus: null,
+          status: "pending",
+          paymentMethod: "cod",
+          source: { $in: ["website", "app", "foodpanda", "careem"] },
+        },
+      ],
+    };
 
-    const orders = await Order.find(filter).sort({ createdAt: -1 }).populate("branchId", "name");
+    const orders = await Order.find(filter)
+      .sort({ createdAt: -1 })
+      .populate("branchId", "name city");
     return res.status(200).json({ success: true, data: orders });
   } catch (err) {
+    console.error("getCounterPending:", err);
     return res.status(500).json({ success: false, message: "Server error." });
   }
 };
@@ -179,7 +186,7 @@ export const getCounterPending = async (req, res) => {
  */
 export const getKitchenOrders = async (req, res) => {
   try {
-    const filter = buildBranchFilter(req.user, req.query.branchId);
+    const filter = await buildBranchFilter(req.user, req.query.branchId);
     filter.status = { $in: ["confirmed","preparing","ready"] };
 
     const orders = await Order.find(filter).sort({ createdAt: 1 });
@@ -239,7 +246,7 @@ export const createOrder = async (req, res) => {
 export const getOrderHistory = async (req, res) => {
   try {
     const { branchId, from, to, page = 1, limit = 50 } = req.query;
-    const filter = buildBranchFilter(req.user, branchId);
+    const filter = await buildBranchFilter(req.user, branchId);
     filter.status = { $in: ["delivered","cancelled"] };
 
     if (from || to) {

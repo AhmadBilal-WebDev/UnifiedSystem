@@ -5,7 +5,7 @@ import {
   HiOutlineOfficeBuilding,
   HiOutlineLocationMarker,
 } from "react-icons/hi";
-import { logImg, locationData, branchData, fetchLocationData } from "../../Contants/Config";
+import { logImg, locationData, branchData, fetchLocationData, saveBranchDeliveryInfo } from "../../Contants/Config";
 
 const LocationModal = ({
   isModalOpen,
@@ -226,8 +226,18 @@ const LocationModal = ({
               town: selectedTown,
               branchId: matched?._id || "",
               type: orderType,
+              deliveryFee: Number(matched?.deliveryFee) || 0,
+              minOrderAmt: Number(matched?.minOrderAmt) || 0,
+              deliveryTime: matched?.deliveryTime || "30-45 min",
             };
             localStorage.setItem("userLocation", JSON.stringify(locationObj));
+            saveBranchDeliveryInfo({
+              branchId: locationObj.branchId,
+              city: locationObj.city,
+              deliveryFee: locationObj.deliveryFee,
+              minOrderAmt: locationObj.minOrderAmt,
+              deliveryTime: locationObj.deliveryTime,
+            });
             window.dispatchEvent(new Event("locationUpdated"));
             handleCloseModal();
           }}

@@ -3,10 +3,10 @@ import Product from "../../Models/Product.js";
 import Category from "../../Models/Category.js";
 import Branch from "../../Models/Branch.js";
 
-// Prefer explicit branchId from query/body so owners can switch branches in the UI
+// Prefer explicit branchId from query so "All Branches" in the UI works
 const getCtx = (user, query = {}) => ({
   restaurantId: user.restaurantId || query.restaurantId,
-  branchId:     query.branchId || user.branchId,
+  branchId: query.branchId || null,
 });
 
 /**

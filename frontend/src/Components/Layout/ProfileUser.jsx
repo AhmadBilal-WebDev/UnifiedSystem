@@ -6,6 +6,17 @@ import { FaUserCircle, FaChevronDown } from "react-icons/fa";
 import { MdLogout } from "react-icons/md";
 import { title_name, profileMenuConfig, logImg } from "../../Contants/Config";
 
+const displayFirstName = (user) => {
+  const full =
+    user?.name ||
+    user?.fullName ||
+    user?.customerName ||
+    "";
+  const trimmed = String(full).trim();
+  if (!trimmed) return "Guest";
+  return trimmed.split(/\s+/)[0];
+};
+
 // ================= REUSABLE LOGOUT MODAL (PORTAL FIXED - EXACT CENTER) =================
 const LogoutModal = ({ onClose, onConfirm }) => {
   return ReactDOM.createPortal(
@@ -105,7 +116,7 @@ export const MobileProfile = ({
         >
           <h3 className="font-black italic uppercase text-xl tracking-tighter leading-none text-white">
             {user
-              ? `Hi, ${user?.name?.split(" ")[0]}`
+              ? `Hi, ${displayFirstName(user)}`
               : `${title_name.firstName} ${title_name.secondName}`}
           </h3>
           <button
@@ -207,7 +218,7 @@ export const DesktopProfile = ({ user, handleLogout, setShowAuthModal }) => {
       >
         <FaUserCircle size={23} />
         <span className="max-w-[100px] truncate">
-          {user?.name?.split(" ")[1]}
+          {displayFirstName(user)}
         </span>
         <FaChevronDown
           className={`transition-transform duration-500 ${dropdownOpen ? "rotate-180" : ""}`}
@@ -224,7 +235,7 @@ export const DesktopProfile = ({ user, handleLogout, setShowAuthModal }) => {
           >
             <div className="px-4 text-center py-3 border-b border-gray-100 mb-2 relative z-10">
               <p className="text-[10px] font-black text-gray-400 truncate italic uppercase tracking-widest">
-                welcome back, {user?.name?.split(" ")[1]}!
+                welcome back, {displayFirstName(user)}!
               </p>
             </div>
 

@@ -21,17 +21,14 @@ export default function Dashboard() {
   useEffect(() => {
     let cancelled = false;
     setLoadingStats(true);
-    Promise.all([
-      api.dashboard.getStats(activeBranchId ? { branchId: activeBranchId } : {}),
-      api.dashboard.getRevenueChart(activeBranchId ? { branchId: activeBranchId, days: 30 } : { days: 30 }),
-    ]).then(([statsRes, chartRes]) => {
+    const params = activeBranchId ? { branchId: activeBranchId } : {};
+    Promise.allSettled([
+      api.dashboard.getStats(params),
+      api.dashboard.getRevenueChart({ ...params, days: 30 }),
+    ]).then(([statsResult, chartResult]) => {
       if (cancelled) return;
-      setStats(statsRes.data);
-      setRevData(chartRes.data || []);
-    }).catch(() => {
-      if (cancelled) return;
-      setStats(null);
-      setRevData([]);
+      setStats(statsResult.status === "fulfilled" ? statsResult.value?.data ?? null : null);
+      setRevData(chartResult.status === "fulfilled" ? chartResult.value?.data || [] : []);
     }).finally(() => { if (!cancelled) setLoadingStats(false); });
     return () => { cancelled = true; };
   }, [activeBranchId]);
@@ -49,9 +46,11 @@ export default function Dashboard() {
     return ['pending','confirmed','preparing','ready'].includes(o.status);
   }).slice(0, 8), [orderList, activeBranchId]);
 
-  const todayRev  = revData[revData.length-1]?.revenue || 0;
+  const todayRev  = stats?.todayRevenue ?? revData[revData.length-1]?.revenue ?? 0;
   const ystdRev   = revData[revData.length-2]?.revenue || 0;
-  const dayDelta  = ystdRev > 0 ? parseFloat(((todayRev - ystdRev) / ystdRev * 100).toFixed(1)) : 0;
+  const dayDelta  = stats?.revenueGrowth != null
+    ? Number(stats.revenueGrowth)
+    : (ystdRev > 0 ? parseFloat(((todayRev - ystdRev) / ystdRev * 100).toFixed(1)) : 0);
 
   const topProducts = [...products].sort((a, b) => (b.sold||0) - (a.sold||0)).slice(0, 6);
   const maxSold      = Math.max(...topProducts.map(p => p.sold||0), 1);
@@ -128,7 +127,7 @@ export default function Dashboard() {
 
       {/* KPI Grid */}
       <div className="stat-grid">
-        <MetricCard label="Today's Revenue"   value={fmt(todayRev)}         sub={stats ? `${stats.todayOrders} orders` : '—'}           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>} color="var(--accent)" trend={dayDelta}  sparkData={spark7} delay={0}/>
+        <MetricCard label="Today's Revenue"   value={stats ? fmt(todayRev) : '—'} sub={stats ? `${stats.todayOrders} orders` : '—'}           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>} color="var(--accent)" trend={dayDelta}  sparkData={spark7} delay={0}/>
         <MetricCard label="Week Revenue"       value={stats ? fmt(stats.weekRevenue) : '—'} sub={stats ? `${stats.weekGrowth}% vs prev week` : '—'}    icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22,7 13.5,15.5 8.5,10.5 2,17"/><polyline points="16,7 22,7 22,13"/></svg>} color="var(--blue)"   trend={stats ? parseFloat(stats.weekGrowth) : 0} sparkData={spark7} delay={60}/>
         <MetricCard label="Active Orders"      value={stats?.activeOrders ?? '—'}   sub="Across branches"                         icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>} color="var(--green)"  trend={0} delay={120} badge={{t:'Live',c:'green'}}/>
         <MetricCard label="Total Customers"    value={stats?.totalCustomers ?? '—'} sub="Registered" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>} color="var(--purple)" trend={0} delay={180}/>

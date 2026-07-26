@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { DELIVERY_FEE } from "../../Contants/Config";
+import { getDeliveryFee } from "../../Contants/Config";
 import axios from "axios";
 import {
   CheckCircle2,
@@ -393,7 +393,7 @@ const MyOrders = () => {
                       <th className="pb-3 font-bold text-center border-l border-gray-100">
                         Qty
                       </th>
-                      <th className="pb-3 font-bold px-4">Price</th>
+                      {/* <th className="pb-3 font-bold px-4">Price</th> */}
                       <th className="pb-3 font-bold text-right">Total</th>
                     </tr>
                   </thead>
@@ -453,11 +453,15 @@ const MyOrders = () => {
                             : "N/A"}
                         </td>
                         <td className="py-4 text-center border-l border-gray-50">
-                          {item.quantity}
+                          {item.qty ?? item.quantity ?? 1}
                         </td>
-                        <td className="py-4 px-4">Rs. {item.price}</td>
+                        {/* <td className="py-4 px-4">Rs. {item.price}</td> */}
                         <td className="py-4 text-right font-bold text-gray-900">
-                          Rs. {item.totalPrice || item.price * item.quantity}
+                          Rs.{" "}
+                          {item.total ??
+                            item.totalPrice ??
+                            Number(item.price || 0) *
+                              Number(item.qty ?? item.quantity ?? 1)}
                         </td>
                       </tr>
                     ))}
@@ -476,11 +480,16 @@ const MyOrders = () => {
                       <div className="flex-1">
                         <h4 className="font-bold text-gray-900">{item.name}</h4>
                         <p className="text-sm text-gray-500">
-                          Qty: {item.quantity} × Rs. {item.price}
+                          Qty: {item.qty ?? item.quantity ?? 1} × Rs.{" "}
+                          {item.price}
                         </p>
                       </div>
                       <div className="text-right font-bold text-orange-600">
-                        Rs. {item.price * item.quantity}
+                        Rs.{" "}
+                        {item.total ??
+                          item.totalPrice ??
+                          Number(item.price || 0) *
+                            Number(item.qty ?? item.quantity ?? 1)}
                       </div>
                     </div>
 
@@ -540,7 +549,7 @@ const MyOrders = () => {
                   <div className="flex justify-between w-full md:w-52 text-sm">
                     <span className="text-gray-500">Delivery Fee</span>
                     <span className="font-bold text-gray-900">
-                      Rs. {selectedOrder.deliveryFee ?? DELIVERY_FEE}
+                      Rs. {selectedOrder.deliveryFee ?? getDeliveryFee()}
                     </span>
                   </div>
                   <div className="flex justify-between w-full md:w-52 border-t border-gray-200 pt-2">

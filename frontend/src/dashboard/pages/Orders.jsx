@@ -43,8 +43,10 @@ export default function Orders() {
   }, [highlightOrderId, orderList]);
 
   const baseOrders = useMemo(() => {
-    // Start from branch-filtered list (respects global branch selector)
-    const base = getFilteredOrders(branchFilter !== 'all' ? branchFilter : null);
+    // Header branch + optional page-level branch filter
+    const base = getFilteredOrders(
+      branchFilter !== "all" ? branchFilter : undefined,
+    );
     return base.filter(o => {
       if (filter !== 'all' && o.status !== filter) return false;
       if (sourceFilter !== 'all' && o.source !== sourceFilter) return false;
@@ -86,6 +88,19 @@ export default function Orders() {
   };
 
   const sources = [...new Set(orderList.map(o => o.source))];
+
+  const resolveBranchName = (order) => {
+    const bid = order?.branchId;
+    if (bid && typeof bid === "object") {
+      return bid.city || bid.name || bid.branchName || "—";
+    }
+    const id = String(bid || "");
+    if (!id) return "—";
+    const branch = branchList.find(
+      (b) => String(b.id || b._id) === id,
+    );
+    return branch?.city || branch?.name || branch?.branchName || "—";
+  };
 
   return (
     <div className="page-content">
@@ -161,7 +176,7 @@ export default function Orders() {
               const nextLabel  = { pending:'Confirm', confirmed:'Prepare', preparing:'Ready', ready:'Deliver' }[o.status];
               const elapsed    = Math.round((Date.now() - new Date(o.createdAt)) / 60000);
               const srcColor   = SOURCE_COLORS[o.source] || 'var(--text-m)';
-              const branchName = branchList.find(b => b.id === o.branchId)?.name || '—';
+              const branchName = resolveBranchName(o);
               const isHighlighted = o.id === highlightOrderId;
               const isSelected    = selectedOrder?.id === o.id;
 
@@ -181,6 +196,15 @@ export default function Orders() {
                     <div style={{ fontWeight:600 }}>{orderCustomerName(o)}</div>
                     {o.customerPhone && <div style={{ fontSize:10, color:'var(--text-m)' }}>{o.customerPhone}</div>}
                     <div style={{ fontSize:10, color:'var(--text-m)', marginTop:2 }}>{orderSubtitle(o)}</div>
+                    {(o.note || o.items?.some((it) => it.instructions)) && (
+                      <div style={{ fontSize:10, color:'var(--yellow)', marginTop:3, maxWidth:220, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                        {o.note ||
+                          o.items
+                            .filter((it) => it.instructions)
+                            .map((it) => it.instructions)
+                            .join(' · ')}
+                      </div>
+                    )}
                     {o.posSync && <span className="badge badge-blue" style={{ marginTop:4, fontSize:9 }}>POS</span>}
                     {isHighlighted && <span className="badge badge-orange" style={{ marginLeft:4, fontSize:9 }}>New</span>}
                   </td>
@@ -258,7 +282,7 @@ export default function Orders() {
             <div style={{ background:'var(--elevated)', borderRadius:'var(--r)', padding:'14px 16px' }}>
               <div style={{ fontSize:10, fontWeight:800, color:'var(--text-m)', textTransform:'uppercase', letterSpacing:'.06em', marginBottom:10 }}>Order Info</div>
               {[
-                { l:'Branch',   v: branchList.find(b=>b.id===selectedOrder.branchId)?.name || '—' },
+                { l:'Branch',   v: resolveBranchName(selectedOrder) },
                 { l:'Type',     v: ORDER_TYPE_LABELS[selectedOrder.type] || selectedOrder.type },
                 { l:'Payment',  v: PAYMENT_LABELS[selectedOrder.paymentMethod] || selectedOrder.paymentMethod },
                 { l:'Source',   v: SOURCE_LABELS[selectedOrder.source] || selectedOrder.source },
@@ -303,17 +327,24 @@ export default function Orders() {
               <div style={{ fontSize:10, fontWeight:800, color:'var(--text-m)', textTransform:'uppercase', letterSpacing:'.06em', marginBottom:10 }}>Items ({selectedOrder.items.length})</div>
               <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
                 {selectedOrder.items.map((item, i) => (
-                  <div key={i} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'10px 14px', background:'var(--elevated)', borderRadius:'var(--r)', fontSize:13 }}>
-                    <div style={{ display:'flex', alignItems:'center', gap:12 }}>
-                      <div style={{ width:32, height:32, borderRadius:8, background:'var(--surface)', border:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:800, color:'var(--accent)' }}>
-                        {item.image?.slice(0,2) || (i+1)}
+                  <div key={i} style={{ padding:'10px 14px', background:'var(--elevated)', borderRadius:'var(--r)', fontSize:13 }}>
+                    <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
+                      <div style={{ display:'flex', alignItems:'center', gap:12, minWidth:0 }}>
+                        <div style={{ width:32, height:32, borderRadius:8, background:'var(--surface)', border:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:800, color:'var(--accent)', flexShrink:0 }}>
+                          {item.image?.slice(0,2) || (i+1)}
+                        </div>
+                        <div style={{ minWidth:0 }}>
+                          <div style={{ fontWeight:600 }}>{item.name}</div>
+                          <div style={{ fontSize:11, color:'var(--text-m)', marginTop:1 }}>{fmt(item.price)} × {item.qty || item.quantity || 1}</div>
+                        </div>
                       </div>
-                      <div>
-                        <div style={{ fontWeight:600 }}>{item.name}</div>
-                        <div style={{ fontSize:11, color:'var(--text-m)', marginTop:1 }}>{fmt(item.price)} × {item.qty}</div>
-                      </div>
+                      <div style={{ fontFamily:"'JetBrains Mono',monospace", fontWeight:800, fontSize:14, flexShrink:0 }}>{fmt(item.total)}</div>
                     </div>
-                    <div style={{ fontFamily:"'JetBrains Mono',monospace", fontWeight:800, fontSize:14 }}>{fmt(item.total)}</div>
+                    {item.instructions && (
+                      <div style={{ marginTop:8, fontSize:11, color:'var(--yellow)', background:'var(--yellow-soft)', borderRadius:6, padding:'6px 8px' }}>
+                        Instruction: {item.instructions}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -321,10 +352,17 @@ export default function Orders() {
           )}
 
           {/* Note */}
-          {selectedOrder.note && (
-            <div style={{ padding:'10px 14px', background:'var(--yellow-soft)', borderRadius:'var(--r)', fontSize:12, color:'var(--yellow)', border:'1px solid rgba(234,179,8,.25)', display:'flex', alignItems:'center', gap:8, marginBottom:16 }}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-              <strong>Note:</strong> {selectedOrder.note}
+          {(selectedOrder.note || selectedOrder.items?.some((it) => it.instructions)) && (
+            <div style={{ padding:'10px 14px', background:'var(--yellow-soft)', borderRadius:'var(--r)', fontSize:12, color:'var(--yellow)', border:'1px solid rgba(234,179,8,.25)', display:'flex', alignItems:'flex-start', gap:8, marginBottom:16 }}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink:0, marginTop:2 }}><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+              <div>
+                <strong>Instructions:</strong>{" "}
+                {selectedOrder.note ||
+                  selectedOrder.items
+                    .filter((it) => it.instructions)
+                    .map((it) => `${it.name}: ${it.instructions}`)
+                    .join(" · ")}
+              </div>
             </div>
           )}
 

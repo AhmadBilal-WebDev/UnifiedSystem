@@ -12,7 +12,8 @@ const NAV_ITEMS = [
   { id:'products',   label:'Products'       },
   { id:'categories', label:'Categories'     },
   { id:'branches',   label:'Branches'       },
-  { id:'inventory',  label:'Inventory'      },
+  // { id:'inventory',  label:'Inventory'      }, // temporarily hidden
+
   { id:'staff',      label:'Staff'          },
   { id:'analytics',  label:'Analytics'      },
   { id:'reports',    label:'Reports'        },

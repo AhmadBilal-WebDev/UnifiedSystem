@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import axios from "axios";
 
-import { cart_btn, section_bg_img, DELIVERY_FEE } from "../../Contants/Config";
+import { cart_btn, section_bg_img, saveBranchDeliveryInfo } from "../../Contants/Config";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
@@ -88,6 +88,9 @@ const FoodSection = ({ catId, addToCart }) => {
       });
 
       if (response.data && response.data.success && response.data.menu) {
+        if (response.data.restaurantInfo) {
+          saveBranchDeliveryInfo(response.data.restaurantInfo);
+        }
         const formattedCategories = response.data.menu.map((dbCategory) => ({
           id: dbCategory.id || dbCategory._id,
           name: dbCategory.name,
@@ -278,11 +281,12 @@ const FoodSection = ({ catId, addToCart }) => {
     return total;
   };
 
-  const handleFinalCheckout = () => {
+  const handleFinalCheckout = (itemInstructions) => {
     if (!selectedItem) return;
 
     const finalPrice = calculateTotal();
     const qty = Number(mainItemQty) || 1;
+    const note = String(itemInstructions ?? instructions ?? "").trim();
 
     const newItem = {
       ...selectedItem,
@@ -297,7 +301,7 @@ const FoodSection = ({ catId, addToCart }) => {
         .map((id) => addonsList.find((a) => a.id === id))
         .filter(Boolean),
       selectedSize: selectedSize,
-      instructions: instructions,
+      instructions: note,
     };
 
     const existingCart = JSON.parse(localStorage.getItem("cartItems") || "[]");
@@ -307,6 +311,7 @@ const FoodSection = ({ catId, addToCart }) => {
     setCartItems(updatedCart);
 
     window.dispatchEvent(new Event("cartUpdated"));
+    setInstructions("");
     setShowModal(false);
   };
 
@@ -491,45 +496,47 @@ const FoodSection = ({ catId, addToCart }) => {
                     <p className="text-[12px] font-serif text-[var(--carts-description-color)] mt-2 sm:text-[15px] line-clamp-2 opacity-70">
                       {item.desc}
                     </p>
-                    <div className="mt-auto">
+
+                    <div className="mt-3">
                       <div className="border-t border-white/5 pt-2">
-                        <span
-                          className={`text-[10px] md:text-[12px] uppercase font-semibold font-serif tracking-[0.1rem] text-[var(--carts-price-color)] opacity-60`}
-                        >
-                          Price
-                        </span>
-                        <div className="flex justify-between items-center w-full mt-1">
-                          <span className="text-[14px] md:text-[16px] uppercase font-black font-serif text-[var(--carts-price-color)]">
-                            Rs.
-                          </span>
-                          <p className="font-extrabold text-[20px] md:text-[22px] font-serif text-[var(--carts-price-color)] tracking-tighter">
-                            {(() => {
-                              const itemSizes = item.sizes || [];
-                              if (itemSizes.length > 0) {
-                                const cheapest = Math.min(
-                                  ...itemSizes.map(
-                                    (s) =>
-                                      parseFloat(
-                                        String(s.price ?? s.Price ?? 0).replace(
-                                          /[^\d.]/g,
-                                          "",
-                                        ),
-                                      ) || 0,
-                                  ),
-                                );
-                                return (
-                                  <>
-                                    <span className="block text-[9px] md:text-[10px] uppercase font-bold font-serif tracking-[0.08rem] text-[var(--carts-price-color)] opacity-60">
-                                      Starting from
-                                    </span>
-                                    {cheapest}
-                                  </>
-                                );
-                              }
-                              return item.price;
-                            })()}
-                          </p>
-                        </div>
+                        {(() => {
+                          const itemSizes = item.sizes || [];
+                          const hasSizes = itemSizes.length > 0;
+                          const displayPrice = hasSizes
+                            ? Math.min(
+                                ...itemSizes.map(
+                                  (s) =>
+                                    parseFloat(
+                                      String(s.price ?? s.Price ?? 0).replace(
+                                        /[^\d.]/g,
+                                        "",
+                                      ),
+                                    ) || 0,
+                                ),
+                              )
+                            : item.price;
+
+                          return (
+                            <div className="grid grid-cols-2 gap-x-2 items-end w-full">
+                              <span className="text-[10px] md:text-[12px] uppercase font-semibold font-serif tracking-[0.1rem] text-[var(--carts-price-color)] opacity-60 leading-none">
+                                Price
+                              </span>
+                              <span
+                                className={`text-right text-[9px] md:text-[10px] uppercase font-bold font-serif tracking-[0.08rem] text-[var(--carts-price-color)] opacity-60 leading-none min-h-[12px] ${
+                                  hasSizes ? "visible" : "invisible"
+                                }`}
+                              >
+                                Starting from
+                              </span>
+                              <span className="text-[14px] md:text-[16px] uppercase font-black font-serif text-[var(--carts-price-color)] leading-none self-end">
+                                Rs.
+                              </span>
+                              <p className="text-right font-extrabold text-[20px] md:text-[22px] font-serif text-[var(--carts-price-color)] tracking-tighter leading-none self-end">
+                                {displayPrice}
+                              </p>
+                            </div>
+                          );
+                        })()}
                       </div>
                       <button
                         title="Add Your Card"

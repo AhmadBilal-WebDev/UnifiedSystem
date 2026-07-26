@@ -29,7 +29,7 @@ router.post("/logout",         logoutUser);
 router.post("/direct-reset",   directResetEmail);
 
 // ── Orders (place + manage) ──────────────────────────────────────
-router.post(  "/create",                createPublicOrder);
+router.post(  "/create",       customerCookieAuth, createPublicOrder);
 router.get(   "/myorders",     customerCookieAuth, getMyOrders);
 router.delete("/myorders/clear-all", customerCookieAuth, clearAllOrders);
 

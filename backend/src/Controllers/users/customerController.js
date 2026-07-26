@@ -154,10 +154,14 @@ export const createCustomerOrder = async (req, res) => {
   }
 };
 
-/** GET /api/users/orders — logged-in customer's orders */
+/** GET /api/users/orders — logged-in customer's orders only */
 export const getMyOrders = async (req, res) => {
   try {
-    const orders = await Order.find({ userId: req.customer.id })
+    const customerId = req.customer.id || req.customer._id;
+    if (!customerId) {
+      return res.status(401).json({ success: false, message: "Not authorized." });
+    }
+    const orders = await Order.find({ userId: customerId })
       .sort({ createdAt: -1 })
       .limit(50);
     return res.status(200).json({ success: true, data: orders });

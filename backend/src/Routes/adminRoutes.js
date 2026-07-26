@@ -4,6 +4,7 @@ import { authorizePermission, authorizeRole, requireSuperAdmin } from "../Middle
 
 // Controllers
 import { adminLogin, adminForgotPassword, adminResetPassword, getMe } from "../Controllers/auth/adminAuth.js";
+import { getMyRestaurant, updateMyRestaurant, changeMyPassword } from "../Controllers/settings/settingsController.js";
 import { getDashboardStats, getRevenueChart, getTopSelling, getLatestOrders, getOrderSources } from "../Controllers/dashboard/dashboardController.js";
 import { getOrders, getOrderById, updateOrderStatus, acceptOrder, rejectOrder, logCallAttempt, getCounterPending, getKitchenOrders, createOrder, getOrderHistory } from "../Controllers/orders/ordersController.js";
 import { getProducts, getProductById, createProduct, updateProduct, deleteProduct, toggleProductStatus, getPublicMenu } from "../Controllers/products/productsController.js";
@@ -24,6 +25,10 @@ router.post("/api/admin/login",            adminLogin);
 router.post("/api/admin/forgot-password",  adminForgotPassword);
 router.post("/api/admin/reset-password",   adminResetPassword);
 router.get( "/api/admin/me",               verifyAdminToken, getMe);
+router.post("/api/admin/me/change-password", verifyAdminToken, changeMyPassword);
+router.patch("/api/admin/me/password",     verifyAdminToken, changeMyPassword);
+router.get( "/api/admin/restaurant/me",    verifyAdminToken, getMyRestaurant);
+router.put( "/api/admin/restaurant/me",    verifyAdminToken, updateMyRestaurant);
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 router.get("/api/admin/dashboard/stats",          verifyAdminToken, authorizePermission("analytics.view"), getDashboardStats);

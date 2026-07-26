@@ -72,6 +72,9 @@ export const fetchLocationData = async () => {
         _id: item._id,
         branchName: item.branchName || item.name || item.city,
         areas,
+        deliveryFee: Number(item.deliveryFee) || 0,
+        minOrderAmt: Number(item.minOrderAmt) || 0,
+        deliveryTime: item.deliveryTime || "30-45 min",
       });
 
       publicBranches.push({
@@ -82,6 +85,9 @@ export const fetchLocationData = async () => {
         phone: item.phone || "",
         openTime: item.openTime || "",
         closeTime: item.closeTime || "",
+        deliveryFee: Number(item.deliveryFee) || 0,
+        minOrderAmt: Number(item.minOrderAmt) || 0,
+        deliveryTime: item.deliveryTime || "30-45 min",
       });
     });
 
@@ -96,6 +102,84 @@ export const fetchLocationData = async () => {
   }
 
   return publicBranches;
+};
+
+/** Persist / read live delivery settings for the selected branch */
+export const saveBranchDeliveryInfo = (info = {}) => {
+  try {
+    const prev = JSON.parse(localStorage.getItem("branchDelivery") || "{}");
+    const next = {
+      ...prev,
+      ...info,
+      deliveryFee: Number(info.deliveryFee ?? prev.deliveryFee) || 0,
+      minOrderAmt: Number(info.minOrderAmt ?? prev.minOrderAmt) || 0,
+      deliveryTime: info.deliveryTime || prev.deliveryTime || "30-45 min",
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem("branchDelivery", JSON.stringify(next));
+    window.dispatchEvent(new Event("deliveryUpdated"));
+    return next;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Live delivery fee for customer checkout.
+ * Pick-Up = 0; Delivery = branch fee from admin Settings → Delivery Zones.
+ */
+export const getDeliveryFee = (orderType) => {
+  const type = String(orderType || "").toLowerCase();
+  if (type.includes("pick") || type === "takeaway") return 0;
+
+  try {
+    const cached = JSON.parse(localStorage.getItem("branchDelivery") || "null");
+    if (cached && cached.deliveryFee != null) {
+      return Number(cached.deliveryFee) || 0;
+    }
+
+    const loc = JSON.parse(localStorage.getItem("userLocation") || "null");
+    if (loc?.deliveryFee != null) return Number(loc.deliveryFee) || 0;
+
+    if (loc?.branchId) {
+      const fromPublic = publicBranches.find(
+        (b) => String(b.id) === String(loc.branchId),
+      );
+      if (fromPublic) return Number(fromPublic.deliveryFee) || 0;
+
+      for (const city of Object.keys(branchData || {})) {
+        const b = (branchData[city] || []).find(
+          (x) => String(x._id) === String(loc.branchId),
+        );
+        if (b) return Number(b.deliveryFee) || 0;
+      }
+    }
+
+    if (loc?.city && loc?.town) {
+      const list = branchData[loc.city] || [];
+      const matched =
+        list.find((b) => (b.areas || []).includes(loc.town)) || list[0];
+      if (matched) return Number(matched.deliveryFee) || 0;
+    }
+  } catch {
+    /* ignore */
+  }
+
+  return 0;
+};
+
+export const getMinOrderAmt = () => {
+  try {
+    const cached = JSON.parse(localStorage.getItem("branchDelivery") || "null");
+    if (cached && cached.minOrderAmt != null) {
+      return Number(cached.minOrderAmt) || 0;
+    }
+    const loc = JSON.parse(localStorage.getItem("userLocation") || "null");
+    if (loc?.minOrderAmt != null) return Number(loc.minOrderAmt) || 0;
+  } catch {
+    /* ignore */
+  }
+  return 0;
 };
 
 // * logo Img
@@ -120,9 +204,9 @@ export const cart_btn = {
   style:
     "bg-white text-black font-bold shadow-md cursor-pointer transition-all duration-300 hover:scale-105 hover:shadow-xl hover:bg-gray-50 active:scale-94",
 };
-// * Delivery Fee
+// * Delivery Fee (fallback only — prefer getDeliveryFee())
 
-export const DELIVERY_FEE = 50;
+export const DELIVERY_FEE = 0;
 export const FREE_DELIVERY_TEXT = "You've got FREE delivery!";
 // * Whatapp Number
 

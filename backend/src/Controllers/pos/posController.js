@@ -1,21 +1,19 @@
 import Order      from "../../Models/Order.js";
 import Branch     from "../../Models/Branch.js";
-import Product    from "../../Models/Product.js";
 import Notification from "../../Models/Notification.js";
-import mongoose   from "mongoose";
+import { buildBranchFilter } from "../../Utils/branchFilter.js";
 
 /**
  * GET /api/admin/pos/transactions
- * All POS-sourced orders for a branch
+ * All POS-sourced orders for accessible branches
  */
 export const getPOSTransactions = async (req, res) => {
   try {
-    const { branchId: tokenBid } = req.user;
-    const branchId = req.query.branchId || tokenBid;
-    const { page = 1, limit = 50, from, to } = req.query;
-
-    const filter = { source: "pos" };
-    if (branchId) filter.branchId = new mongoose.Types.ObjectId(branchId);
+    const { page = 1, limit = 100, from, to } = req.query;
+    const filter = {
+      source: "pos",
+      ...(await buildBranchFilter(req.user, req.query.branchId)),
+    };
     if (from || to) {
       filter.createdAt = {};
       if (from) filter.createdAt.$gte = new Date(from);
@@ -27,7 +25,8 @@ export const getPOSTransactions = async (req, res) => {
     const txns  = await Order.find(filter)
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit));
+      .limit(parseInt(limit))
+      .populate("branchId", "name city");
 
     return res.status(200).json({
       success: true,
@@ -35,6 +34,7 @@ export const getPOSTransactions = async (req, res) => {
       pagination: { total, page: parseInt(page), limit: parseInt(limit) },
     });
   } catch (err) {
+    console.error("getPOSTransactions:", err);
     return res.status(500).json({ success: false, message: "Server error." });
   }
 };
@@ -138,14 +138,15 @@ export const getPOSStatus = async (req, res) => {
 export const updatePOSSettings = async (req, res) => {
   try {
     const { posEnabled, posSystem } = req.body;
-    const branch = await Branch.findByIdAndUpdate(
-      req.params.branchId,
-      {
-        ...(posEnabled !== undefined ? { posEnabled } : {}),
-        ...(posSystem   !== undefined ? { posSystem }   : {}),
-      },
-      { new: true }
-    );
+    const updates = {};
+    if (posEnabled !== undefined) updates.posEnabled = posEnabled;
+    if (posSystem !== undefined) updates.posSystem = posSystem;
+    if (posEnabled === true) updates.posLastSync = new Date();
+    if (posEnabled === false) updates.posSystem = posSystem || "None";
+
+    const branch = await Branch.findByIdAndUpdate(req.params.branchId, updates, {
+      returnDocument: "after",
+    });
     if (!branch) return res.status(404).json({ success: false, message: "Branch not found." });
     return res.status(200).json({ success: true, data: branch, message: "POS settings updated." });
   } catch (err) {

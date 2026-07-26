@@ -57,6 +57,8 @@ export const auth = {
   forgotPassword: (email)              => post("/admin/forgot-password", { email }),
   resetPassword:  (token, password)    => post("/admin/reset-password",  { token, password }),
   getMe:          ()                   => get("/admin/me"),
+  changePassword: (currentPassword, newPassword) =>
+    post("/admin/me/change-password", { currentPassword, newPassword }),
 };
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
@@ -172,6 +174,12 @@ export const reports = {
   getCustomers: (params) => get(`/admin/reports/customers${qs(params)}`),
 };
 
+// ─── Restaurant settings (own tenant) ─────────────────────────────────────────
+export const restaurant = {
+  getMine: () => get("/admin/restaurant/me"),
+  update:  (body) => put("/admin/restaurant/me", body),
+};
+
 // ─── Default export (all namespaced) ─────────────────────────────────────────
-const api = { auth, dashboard, orders, products, categories, branches, staff, inventory, analytics, notifications, customer, pos, reports };
+const api = { auth, dashboard, orders, products, categories, branches, staff, inventory, analytics, notifications, customer, pos, reports, restaurant };
 export default api;

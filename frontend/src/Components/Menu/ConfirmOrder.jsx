@@ -2,12 +2,24 @@ import React, { useState, useEffect } from "react";
 import { Plus, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { section_bg_img, DELIVERY_FEE } from "../../Contants/Config";
+import { section_bg_img, getDeliveryFee, getMinOrderAmt } from "../../Contants/Config";
 import AddressModal from "./Model/AddChange";
 import axios from "axios";
 import { getApiBase } from "../../lib/apiBase.js";
 
 const API = getApiBase();
+
+/** Normalize PK mobile to local 03XXXXXXXXX form for storage/display */
+const normalizePkPhone = (raw) => {
+  let digits = String(raw || "").replace(/\D/g, "");
+  if (digits.startsWith("92") && digits.length >= 12) {
+    digits = `0${digits.slice(2)}`;
+  }
+  if (digits.length === 10 && digits.startsWith("3")) {
+    digits = `0${digits}`;
+  }
+  return digits;
+};
 
 const ConfirmOrder = ({ onBack, onConfirm }) => {
   const navigate = useNavigate();
@@ -25,17 +37,27 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
   const [address, setAddress] = useState("");
   const [savedLocation, setSavedLocation] = useState(null);
   const [loginRequiredPopup, setLoginRequiredPopup] = useState(false);
+  const [deliveryFee, setDeliveryFee] = useState(0);
+
   useEffect(() => {
     const syncLocation = () => {
       const loc = localStorage.getItem("userLocation");
       if (loc) {
-        setSavedLocation(JSON.parse(loc));
+        const parsed = JSON.parse(loc);
+        setSavedLocation(parsed);
+        setDeliveryFee(getDeliveryFee(parsed?.type));
+      } else {
+        setDeliveryFee(getDeliveryFee("Delivery"));
       }
     };
 
     syncLocation();
     window.addEventListener("locationUpdated", syncLocation);
-    return () => window.removeEventListener("locationUpdated", syncLocation);
+    window.addEventListener("deliveryUpdated", syncLocation);
+    return () => {
+      window.removeEventListener("locationUpdated", syncLocation);
+      window.removeEventListener("deliveryUpdated", syncLocation);
+    };
   }, []);
 
   const [selectedPayment, setSelectedPayment] = useState("cod");
@@ -51,6 +73,47 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
     email: "",
     deliveryTime: "",
   });
+
+  // Prefill from live profile API (not stale localStorage — that caused wrong names on orders)
+  useEffect(() => {
+    let cancelled = false;
+
+    const applyUser = (userInfo) => {
+      if (!userInfo || cancelled) return;
+      setFormData((prev) => ({
+        ...prev,
+        fullName: userInfo.name || userInfo.fullName || prev.fullName || "",
+        mobileNumber:
+          normalizePkPhone(userInfo.phone) || prev.mobileNumber || "",
+        email: userInfo.email || prev.email || "",
+      }));
+    };
+
+    (async () => {
+      try {
+        const res = await axios.get(`${API}/profile`, { withCredentials: true });
+        const user = res.data?.user;
+        if (user?._id) {
+          const prev = JSON.parse(localStorage.getItem("userInfo") || "{}");
+          const synced = { ...prev, ...user };
+          localStorage.setItem("userInfo", JSON.stringify(synced));
+          applyUser(synced);
+          return;
+        }
+      } catch {
+        /* fall back to localStorage */
+      }
+      try {
+        applyUser(JSON.parse(localStorage.getItem("userInfo") || "null"));
+      } catch {
+        /* ignore */
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const syncCart = () => {
@@ -83,15 +146,17 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
   };
 
   const handleInputChange = (e, field) => {
-    setFormData({ ...formData, [field]: e.target.value });
-    if (errors[field]) setErrors({ ...errors, [field]: "" });
+    const value = e.target.value;
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: "" }));
   };
 
   const validateForm = () => {
     let newErrors = {};
     if (!formData.fullName.trim()) newErrors.fullName = "Name is required";
-    if (!formData.mobileNumber || !/^\d{10,11}$/.test(formData.mobileNumber))
-      newErrors.mobileNumber = "Valid mobile number required";
+    const phoneDigits = normalizePkPhone(formData.mobileNumber);
+    if (!phoneDigits || phoneDigits.length !== 11 || !phoneDigits.startsWith("03"))
+      newErrors.mobileNumber = "Valid mobile number required (03XXXXXXXXX)";
     if (!formData.email || !/\S+@\S+\.\S+/.test(formData.email))
       newErrors.email = "Invalid email";
 
@@ -108,7 +173,7 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
   };
 
   const executeFinalOrder = async () => {
-    const userInfo = JSON.parse(localStorage.getItem("userInfo"));
+    const userInfo = JSON.parse(localStorage.getItem("userInfo") || "null");
 
     if (!userInfo || !userInfo._id) {
       setShowConfirmPopup(false);
@@ -120,21 +185,49 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
     setLoading(true);
 
     try {
-      const grandTotal = cartStats.total + DELIVERY_FEE;
+      if (!savedLocation?.city || !savedLocation?.town) {
+        alert("Please select your delivery location first.");
+        setLoading(false);
+        return;
+      }
+      const fee = getDeliveryFee(savedLocation?.type || "Delivery");
+      const minOrder = getMinOrderAmt();
+      if (minOrder > 0 && cartStats.total < minOrder) {
+        alert(`Minimum order amount is Rs. ${minOrder.toLocaleString()}`);
+        setLoading(false);
+        return;
+      }
+
+      const normalizedPhone = normalizePkPhone(formData.mobileNumber);
+
+      const orderNotes = cartItems
+        .map((item) => {
+          const note = String(item.instructions || "").trim();
+          return note ? `${item.name}: ${note}` : null;
+        })
+        .filter(Boolean)
+        .join(" | ");
+
+      const grandTotal = cartStats.total + fee;
       const orderPayload = {
-        customerName: formData.fullName,
-        phoneNumber: formData.mobileNumber,
-        email: formData.email,
+        customerName: formData.fullName.trim(),
+        phoneNumber: normalizedPhone,
+        email: formData.email.trim(),
         registeredFromWebsite: window.location.origin,
         items: cartItems,
         totalBill: grandTotal,
-        deliveryFee: DELIVERY_FEE,
-        city: savedLocation?.city || "RenalaKhurd",
-        area: `${savedLocation?.town || ""} — ${address}`,
+        deliveryFee: fee,
+        city: savedLocation.city,
+        area: `${savedLocation.town} — ${address}`,
         orderType: savedLocation?.type || "Delivery",
-        deliveryTime: formData.deliveryTime,
+        deliveryTime:
+          formData.deliveryTime ||
+          savedLocation?.deliveryTime ||
+          "30-45 min",
         paymentMethod: selectedPayment,
         userId: userInfo._id,
+        branchId: savedLocation?.branchId || undefined,
+        note: orderNotes,
       };
 
       const response = await axios.post(
@@ -220,9 +313,12 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
                   </label>
                   <input
                     type="text"
-                    onChange={(e) => handleInputChange(e, "fullName")}
-                    placeholder="Enter your name"
-                    className={`w-full bg-white border ${errors.fullName ? "border-red-500" : "border-gray-200"} rounded-lg px-4 py-2.5 focus:border-[#b91c1c] outline-none text-sm transition-all`}
+                    value={formData.fullName}
+                    readOnly
+                    placeholder="Your account name"
+                    autoComplete="name"
+                    title="Name comes from your profile"
+                    className={`w-full bg-gray-50 border ${errors.fullName ? "border-red-500" : "border-gray-200"} rounded-lg px-4 py-2.5 outline-none text-sm`}
                   />
                   {errors.fullName && (
                     <p className="text-red-500 font-bold text-[10px] ml-1">
@@ -248,9 +344,12 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
                     </div>
                     <input
                       type="tel"
-                      onChange={(e) => handleInputChange(e, "mobileNumber")}
-                      placeholder="03001234567"
-                      className="w-full bg-white px-3 py-2.5 outline-none text-sm"
+                      value={formData.mobileNumber}
+                      readOnly
+                      placeholder="03XXXXXXXXX"
+                      autoComplete="tel"
+                      title="Phone comes from your profile"
+                      className="w-full bg-gray-50 px-3 py-2.5 outline-none text-sm"
                     />
                   </div>
                   {errors.mobileNumber && (
@@ -266,8 +365,10 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
                   </label>
                   <input
                     type="email"
+                    value={formData.email}
                     onChange={(e) => handleInputChange(e, "email")}
                     placeholder="Enter your email"
+                    autoComplete="email"
                     className={`w-full bg-white border ${errors.email ? "border-red-500" : "border-gray-200"} rounded-lg px-4 py-2.5 focus:border-[#b91c1c] outline-none text-sm transition-all`}
                   />
                   {errors.email && (
@@ -486,14 +587,14 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
               </div>
               <div className="flex justify-between text-gray-500 text-sm font-medium">
                 <span>Delivery Charges</span>
-                <span>Rs. {DELIVERY_FEE.toLocaleString()}</span>
+                <span>Rs. {deliveryFee.toLocaleString()}</span>
               </div>
               <div className="pt-4 flex justify-between items-center border-t border-gray-900 mt-4">
                 <span className="text-[15px] font-black uppercase text-gray-900">
                   Grand total
                 </span>
                 <span className="text-lg font-black text-gray-900">
-                  Rs. {(cartStats.total + DELIVERY_FEE).toLocaleString()}
+                  Rs. {(cartStats.total + deliveryFee).toLocaleString()}
                 </span>
               </div>
               <button

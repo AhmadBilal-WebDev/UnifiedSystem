@@ -10,7 +10,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
-import { DELIVERY_FEE, FREE_DELIVERY_TEXT } from "../../../Contants/Config";
+import { getDeliveryFee, FREE_DELIVERY_TEXT } from "../../../Contants/Config";
 
 const CartSidebar = ({
   showCartSidebar,
@@ -26,6 +26,25 @@ const CartSidebar = ({
     show: false,
     itemId: null,
   });
+  const [deliveryFee, setDeliveryFee] = useState(() => getDeliveryFee());
+
+  useEffect(() => {
+    const syncFee = () => {
+      try {
+        const loc = JSON.parse(localStorage.getItem("userLocation") || "{}");
+        setDeliveryFee(getDeliveryFee(loc?.type));
+      } catch {
+        setDeliveryFee(getDeliveryFee());
+      }
+    };
+    syncFee();
+    window.addEventListener("locationUpdated", syncFee);
+    window.addEventListener("deliveryUpdated", syncFee);
+    return () => {
+      window.removeEventListener("locationUpdated", syncFee);
+      window.removeEventListener("deliveryUpdated", syncFee);
+    };
+  }, []);
 
   useEffect(() => {
     if (showCartSidebar) {
@@ -410,7 +429,7 @@ const CartSidebar = ({
                     Delivery
                   </span>
                   <span className="text-black font-medium">
-                    Rs. {DELIVERY_FEE.toLocaleString()}
+                    Rs. {deliveryFee.toLocaleString()}
                   </span>
                 </div>
 
@@ -421,7 +440,7 @@ const CartSidebar = ({
                   <span className="text-xl font-black text-black">
                     Rs.{" "}
                     {(
-                      Number(cartStats.total) + Number(DELIVERY_FEE)
+                      Number(cartStats.total) + Number(deliveryFee)
                     ).toLocaleString()}
                   </span>
                 </div>

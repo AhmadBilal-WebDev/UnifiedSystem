@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "react-router-dom";
 import axios from "axios";
 import { getApiBase } from "../../lib/apiBase.js";
+import { saveBranchDeliveryInfo } from "../../Contants/Config";
 
 const API_URL = getApiBase();
 
@@ -56,6 +57,9 @@ const CategoryStickyHeader = ({ isVisible }) => {
       });
 
       if (response.data && response.data.success && response.data.menu) {
+        if (response.data.restaurantInfo) {
+          saveBranchDeliveryInfo(response.data.restaurantInfo);
+        }
         const formattedData = response.data.menu.map((c) => ({
           id: c.id || c._id,
           name: c.name,
