@@ -2,7 +2,11 @@ import React, { useState, useEffect } from "react";
 import { Plus, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { section_bg_img, getDeliveryFee, getMinOrderAmt } from "../../Contants/Config";
+import {
+  section_bg_img,
+  getDeliveryFee,
+  getMinOrderAmt,
+} from "../../Contants/Config";
 import AddressModal from "./Model/AddChange";
 import axios from "axios";
 import { getApiBase } from "../../lib/apiBase.js";
@@ -91,7 +95,9 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
 
     (async () => {
       try {
-        const res = await axios.get(`${API}/profile`, { withCredentials: true });
+        const res = await axios.get(`${API}/profile`, {
+          withCredentials: true,
+        });
         const user = res.data?.user;
         if (user?._id) {
           const prev = JSON.parse(localStorage.getItem("userInfo") || "{}");
@@ -155,7 +161,11 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
     let newErrors = {};
     if (!formData.fullName.trim()) newErrors.fullName = "Name is required";
     const phoneDigits = normalizePkPhone(formData.mobileNumber);
-    if (!phoneDigits || phoneDigits.length !== 11 || !phoneDigits.startsWith("03"))
+    if (
+      !phoneDigits ||
+      phoneDigits.length !== 11 ||
+      !phoneDigits.startsWith("03")
+    )
       newErrors.mobileNumber = "Valid mobile number required (03XXXXXXXXX)";
     if (!formData.email || !/\S+@\S+\.\S+/.test(formData.email))
       newErrors.email = "Invalid email";
@@ -221,20 +231,16 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
         area: `${savedLocation.town} — ${address}`,
         orderType: savedLocation?.type || "Delivery",
         deliveryTime:
-          formData.deliveryTime ||
-          savedLocation?.deliveryTime ||
-          "30-45 min",
+          formData.deliveryTime || savedLocation?.deliveryTime || "30-45 min",
         paymentMethod: selectedPayment,
         userId: userInfo._id,
         branchId: savedLocation?.branchId || undefined,
         note: orderNotes,
       };
 
-      const response = await axios.post(
-        `${API}/create`,
-        orderPayload,
-        { withCredentials: true },
-      );
+      const response = await axios.post(`${API}/create`, orderPayload, {
+        withCredentials: true,
+      });
 
       if (response.data.success) {
         localStorage.removeItem("cartItems");
@@ -314,11 +320,10 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
                   <input
                     type="text"
                     value={formData.fullName}
-                    readOnly
-                    placeholder="Your account name"
+                    onChange={(e) => handleInputChange(e, "fullName")}
+                    placeholder="Enter your name"
                     autoComplete="name"
-                    title="Name comes from your profile"
-                    className={`w-full bg-gray-50 border ${errors.fullName ? "border-red-500" : "border-gray-200"} rounded-lg px-4 py-2.5 outline-none text-sm`}
+                    className={`w-full bg-white border ${errors.fullName ? "border-red-500" : "border-gray-200"} rounded-lg px-4 py-2.5 focus:border-[#b91c1c] outline-none text-sm transition-all`}
                   />
                   {errors.fullName && (
                     <p className="text-red-500 font-bold text-[10px] ml-1">
@@ -332,7 +337,7 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
                     Mobile Number
                   </label>
                   <div
-                    className={`flex gap-0 overflow-hidden border ${errors.mobileNumber ? "border-red-500" : "border-gray-200"} rounded-lg focus-within:border-[#b91c1c] transition-all`}
+                    className={`flex gap-0 overflow-hidden border ${errors.mobileNumber ? "border-red-500" : "border-gray-200"} rounded-lg focus-within:border-[#b91c1c] transition-all bg-white`}
                   >
                     <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 border-r border-gray-200 min-w-[75px] shrink-0">
                       <img
@@ -345,11 +350,10 @@ const ConfirmOrder = ({ onBack, onConfirm }) => {
                     <input
                       type="tel"
                       value={formData.mobileNumber}
-                      readOnly
+                      onChange={(e) => handleInputChange(e, "mobileNumber")}
                       placeholder="03XXXXXXXXX"
                       autoComplete="tel"
-                      title="Phone comes from your profile"
-                      className="w-full bg-gray-50 px-3 py-2.5 outline-none text-sm"
+                      className="w-full bg-white px-3 py-2.5 outline-none text-sm"
                     />
                   </div>
                   {errors.mobileNumber && (
