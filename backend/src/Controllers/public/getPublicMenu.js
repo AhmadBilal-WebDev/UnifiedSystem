@@ -1,14 +1,7 @@
-import Restaurant from "../../Models/Restaurant.js";
 import Branch from "../../Models/Branch.js";
 import Category from "../../Models/Category.js";
 import Product from "../../Models/Product.js";
-
-const normalizeUrl = (url) =>
-  String(url || "")
-    .toLowerCase()
-    .replace(/^(https?:\/\/)?(www\.)?/, "")
-    .replace(/\/$/, "")
-    .trim();
+import { findRestaurantByDomain } from "../../Utils/resolveRestaurant.js";
 
 /**
  * GET /user/menu?frontendUrl=...&city=...&branchId=...&area=...
@@ -25,20 +18,16 @@ const getPublicMenu = async (req, res) => {
       });
     }
 
-    const cleanUrl = normalizeUrl(frontendUrl);
-
-    const restaurant = await Restaurant.findOne({
-      frontendUrl: { $regex: new RegExp(`^(https?:\\/\\/)?(www\\.)?${cleanUrl}(\\/)?$`, "i") },
-      status: "active",
-    }).lean();
+    const restaurant = await findRestaurantByDomain(frontendUrl);
 
     if (!restaurant) {
       return res.status(404).json({ success: false, message: "No active restaurant found matching this frontend URL." });
     }
 
+    const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const branchQuery = {
       restaurantId: restaurant._id,
-      city: { $regex: new RegExp(`^${city.trim()}$`, "i") },
+      city: { $regex: new RegExp(`^${escapeRegex(city.trim())}$`, "i") },
       status: { $in: ["open", "active"] },
     };
     if (branchId) branchQuery._id = branchId;

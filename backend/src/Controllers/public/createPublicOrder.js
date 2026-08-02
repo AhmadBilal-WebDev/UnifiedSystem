@@ -1,8 +1,8 @@
 import Order from "../../Models/Order.js";
 import Branch from "../../Models/Branch.js";
 import Product from "../../Models/Product.js";
-import Restaurant from "../../Models/Restaurant.js";
 import Customer from "../../Models/Customer.js";
+import { findRestaurantByDomain } from "../../Utils/resolveRestaurant.js";
 
 const cleanNumber = (val) => {
   if (!val) return 0;
@@ -16,13 +16,6 @@ const normalizePkPhone = (raw) => {
   if (d.length === 10 && d.startsWith("3")) d = `0${d}`;
   return d;
 };
-
-const normalizeUrl = (url) =>
-  String(url || "")
-    .toLowerCase()
-    .replace(/^(https?:\/\/)?(www\.)?/, "")
-    .replace(/\/$/, "")
-    .trim();
 
 /**
  * POST /create
@@ -74,11 +67,7 @@ const createPublicOrder = async (req, res) => {
 
     let restaurantId = null;
     if (registeredFromWebsite) {
-      const cleanUrl = normalizeUrl(registeredFromWebsite);
-      const restaurant = await Restaurant.findOne({
-        frontendUrl: { $regex: new RegExp(`^(https?:\\/\\/)?(www\\.)?${cleanUrl}(\\/)?$`, "i") },
-        status: "active",
-      }).lean();
+      const restaurant = await findRestaurantByDomain(registeredFromWebsite);
       if (restaurant) restaurantId = restaurant._id;
     }
 

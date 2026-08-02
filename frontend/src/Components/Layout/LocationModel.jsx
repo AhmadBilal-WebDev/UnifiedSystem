@@ -38,18 +38,7 @@ const LocationModal = ({
       setShowCityList(false);
       setShowAreaList(false);
     }
-  }, [isModalOpen]);
-  useEffect(() => {
-    const checkLocation = () => {
-      const saved = localStorage.getItem("userLocation");
-      if (!saved) {
-        props.setIsModalOpen(true);
-      }
-    };
-
-    window.addEventListener("locationUpdated", checkLocation);
-    return () => window.removeEventListener("locationUpdated", checkLocation);
-  }, []);
+  }, [isModalOpen, setSelectedCity, setSelectedTown]);
 
   if (!isModalOpen) return null;
 
@@ -108,7 +97,7 @@ const LocationModal = ({
           {/* City Dropdown */}
           <div className="space-y-1">
             <label className="text-[11px] font-bold text-gray-600 ml-1 uppercase">
-              Select City
+              Select City Branch
             </label>
             <div className="relative">
               <div
