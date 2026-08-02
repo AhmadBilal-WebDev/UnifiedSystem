@@ -81,7 +81,11 @@ export function Login({ onLogin, buttonTitle = "Sign In" }) {
 
       const response = await axios.post(
         finalUrl,
-        { email, password },
+        {
+          email,
+          password,
+          frontendUrl: window.location.origin,
+        },
         {
           headers: {
             "Content-Type": "application/json",

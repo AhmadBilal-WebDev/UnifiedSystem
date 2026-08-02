@@ -53,10 +53,22 @@ const qs = (params = {}) => {
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 export const auth = {
-  login:         (email, password)     => post("/admin/login",           { email, password }),
-  forgotPassword: (email)              => post("/admin/forgot-password", { email }),
-  resetPassword:  (token, password)    => post("/admin/reset-password",  { token, password }),
-  getMe:          ()                   => get("/admin/me"),
+  login: (email, password) =>
+    post("/admin/login", {
+      email,
+      password,
+      frontendUrl:
+        typeof window !== "undefined" ? window.location.origin : undefined,
+    }),
+  forgotPassword: (email) =>
+    post("/admin/forgot-password", {
+      email,
+      frontendUrl:
+        typeof window !== "undefined" ? window.location.origin : undefined,
+    }),
+  resetPassword: (token, password) =>
+    post("/admin/reset-password", { token, password }),
+  getMe: () => get("/admin/me"),
   changePassword: (currentPassword, newPassword) =>
     post("/admin/me/change-password", { currentPassword, newPassword }),
 };

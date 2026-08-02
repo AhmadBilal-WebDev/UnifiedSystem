@@ -37,7 +37,10 @@ export function Forget({ buttonTitle = "Send Reset Link" }) {
 
       const response = await axios.post(
         finalUrl,
-        { email },
+        {
+          email,
+          frontendUrl: window.location.origin,
+        },
         { headers: { "Content-Type": "application/json" } },
       );
 
