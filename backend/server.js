@@ -12,6 +12,7 @@ import multer from "multer";
 import rateLimit from "express-rate-limit";
 
 import connectDB from "./src/Config/db.js";
+import { isOriginAllowed } from "./src/Utils/corsOrigins.js";
 import bridgeRoutes from "./src/Routes/bridgeRoutes.js";
 import customerRoutes from "./src/Routes/customerRoutes.js";
 import adminRoutes from "./src/Routes/adminRoutes.js";
@@ -22,21 +23,20 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// ── CORS (from .env) ──────────────────────────────────────────────
-const allowedOrigins = [
-  process.env.FRONTEND_URL,
-  ...(process.env.FRONTEND_URLS || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean),
-].filter(Boolean);
-
+// ── CORS: env allowlist + every active restaurant.frontendUrl in DB ─
+// Super-admin can add any number of restaurant hosting URLs; each is
+// allowed automatically (no need to redeploy / edit FRONTEND_URLS).
 app.use(
   cors({
-    origin: (origin, cb) => {
-      if (!origin) return cb(null, true);
-      if (allowedOrigins.includes(origin)) return cb(null, true);
-      return cb(null, false);
+    origin: async (origin, cb) => {
+      try {
+        if (await isOriginAllowed(origin)) return cb(null, true);
+        console.warn(`CORS blocked origin: ${origin}`);
+        return cb(null, false);
+      } catch (err) {
+        console.error("CORS check failed:", err.message);
+        return cb(null, false);
+      }
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],

@@ -7,6 +7,18 @@ export const normalizeUrl = (url) =>
     .replace(/\/$/, "")
     .trim();
 
+/** Host only (strips protocol, www, path) for multi-tenant domain matching. */
+const toHost = (url) => {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  try {
+    const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    return new URL(withProto).host.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return normalizeUrl(raw).split("/")[0].replace(/^www\./, "") || "";
+  }
+};
+
 const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const isLocalHost = (clean) =>
@@ -21,13 +33,13 @@ const isLocalHost = (clean) =>
 export const findRestaurantByDomain = async (domainOrUrl) => {
   const candidates = [];
   const push = (u) => {
-    const n = normalizeUrl(u);
+    const n = toHost(u);
     if (n && !candidates.includes(n)) candidates.push(n);
   };
 
   push(domainOrUrl);
 
-  const primary = normalizeUrl(domainOrUrl);
+  const primary = toHost(domainOrUrl);
   if (isLocalHost(primary)) {
     push(process.env.FRONTEND_URL);
     String(process.env.FRONTEND_URLS || "")
@@ -41,13 +53,28 @@ export const findRestaurantByDomain = async (domainOrUrl) => {
     const restaurant = await Restaurant.findOne({
       frontendUrl: {
         $regex: new RegExp(
-          `^(https?:\\/\\/)?(www\\.)?${escapeRegex(cleanUrl)}(\\/)?$`,
+          `^(https?:\\/\\/)?(www\\.)?${escapeRegex(cleanUrl)}(\\/.*)?$`,
           "i",
         ),
       },
       status: "active",
     }).lean();
     if (restaurant) return restaurant;
+  }
+
+  // Fallback: scan active restaurants and compare normalized hosts
+  // (handles odd stored formats that regex might miss)
+  if (primary && !isLocalHost(primary)) {
+    const all = await Restaurant.find({
+      status: "active",
+      frontendUrl: { $nin: [null, ""] },
+    })
+      .select("frontendUrl name status")
+      .lean();
+    const match = all.find((r) => toHost(r.frontendUrl) === primary);
+    if (match) {
+      return Restaurant.findById(match._id).lean();
+    }
   }
 
   // Dev convenience: one active restaurant in DB

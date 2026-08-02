@@ -4,6 +4,20 @@ const bcrypt = bcryptjs.default ?? bcryptjs;
 import Customer from "../../Models/Customer.js";
 import Branch from "../../Models/Branch.js";
 
+const cookieSecure =
+  process.env.COOKIE_SECURE === "true" ||
+  process.env.NODE_ENV === "production";
+
+const authCookieOpts = {
+  httpOnly: true,
+  secure: cookieSecure,
+  // Cross-site: restaurant frontends (*.vercel.app) → shared API host.
+  // vercel.app is a public suffix, so each deploy is a different site —
+  // SameSite=Lax cookies are not sent on XHR; use None when Secure.
+  sameSite: cookieSecure ? "none" : "lax",
+  path: "/",
+};
+
 const setAuthCookie = (res, customerId) => {
   const expiresIn = process.env.JWT_EXPIRES_IN || "30d";
   const token = jwt.sign(
@@ -11,16 +25,14 @@ const setAuthCookie = (res, customerId) => {
     process.env.JWT_SECRET,
     { expiresIn },
   );
-  const secure =
-    process.env.COOKIE_SECURE === "true" ||
-    process.env.NODE_ENV === "production";
   res.cookie("jwt", token, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
+    ...authCookieOpts,
     maxAge: 30 * 24 * 60 * 60 * 1000,
   });
+};
+
+const clearAuthCookie = (res) => {
+  res.cookie("jwt", "", { ...authCookieOpts, expires: new Date(0) });
 };
 
 /** POST /login — old customer site, email-only login (no password if not set) */
@@ -105,7 +117,7 @@ export const signUpUser = async (req, res) => {
 
 /** POST /logout */
 export const logoutUser = (req, res) => {
-  res.cookie("jwt", "", { httpOnly: true, expires: new Date(0) });
+  clearAuthCookie(res);
   return res.status(200).json({ message: "Logged out successfully." });
 };
 
@@ -143,7 +155,7 @@ export const updateUserProfile = async (req, res) => {
 export const deleteAccount = async (req, res) => {
   try {
     await Customer.findByIdAndDelete(req.customer.id || req.customer._id);
-    res.cookie("jwt", "", { httpOnly: true, expires: new Date(0) });
+    clearAuthCookie(res);
     return res.status(200).json({ message: "Account deleted successfully." });
   } catch (error) {
     return res.status(500).json({ message: "Server error." });
